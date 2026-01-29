@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Dynamic Quiz App — Black / Grey / White Theme</title>
+
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+    <style>
+        :root{
+          /* Strict black / gray / white palette */
+          --bg:#0b0b0b;          /* near black page background */
+          --card:#2b2f36;        /* dark card (charcoal) */
+          --panel:#1c1e23;       /* even darker panels */
+          --accent:#e5e7eb;      /* very light gray / near-white accent */
+          --muted:#9ca3af;       /* medium gray text */
+          --success:#d1fae5;     /* soft pale (used only as subtle highlight) */
+          --danger:#fee2e2;      /* soft pale red (used sparingly) */
+          --radius:12px;
+          font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+        }
+        *{box-sizing:border-box}
+        html,body{height:100%}
+        body{
+          margin:0;background:linear-gradient(180deg,var(--bg),#09090b 160px);
+          min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:28px;
+          color:var(--accent);
+        }
+
+        .container{width:100%;max-width:980px;background:transparent}
+
+        .card{
+          background:var(--card);border-radius:var(--radius);box-shadow:0 8px 30px rgba(0,0,0,0.6);
+          padding:20px;margin-bottom:18px;border:1px solid rgba(255,255,255,0.03)
+        }
+
+        header .title{display:flex;align-items:center;gap:12px}
+        header h1{margin:0;font-size:20px;color:var(--accent)}
+        header p{margin:4px 0 0;color:var(--muted);font-size:13px}
+
+        /* selection area - using option buttons instead of <select> */
+        .controls{display:flex;flex-direction:column;gap:18px;margin-top:16px}
+
+        .option-group{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+        .group-label{font-size:13px;color:var(--muted);margin-right:8px}
+
+        .option-btn{
+          padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);
+          background:transparent;color:var(--accent);cursor:pointer;font-size:14px;display:flex;gap:8px;align-items:center
+        }
+        .option-btn:hover{border-color:rgba(229,231,235,0.06)}
+        .option-btn.selected{background:linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));border-color:rgba(255,255,255,0.08);box-shadow:0 6px 18px rgba(0,0,0,0.6)}
+
+        button.primary{background:transparent;border:1px solid var(--accent);color:var(--accent);padding:10px 14px;border-radius:10px;cursor:pointer}
+        button.primary:hover{background:rgba(229,231,235,0.03)}
+
+        /* quiz area */
+        .quiz-area{display:none}
+        .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+        .timer{display:flex;gap:8px;align-items:center;font-weight:600;color:var(--accent);background:transparent;padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+        .question{font-size:18px;margin-bottom:14px;color:var(--accent)}
+        .choices{display:grid;gap:10px}
+        .choice{padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;cursor:pointer}
+        .choice.selected{border-color:var(--accent);box-shadow:0 6px 18px rgba(0,0,0,0.6);background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01))}
+        .nav{display:flex;justify-content:space-between;gap:12px;margin-top:16px}
+        .progress{font-size:13px;color:var(--muted)}
+
+        /* results */
+        .results{display:none}
+        .stats{display:flex;flex-wrap:wrap;gap:12px}
+        .stat-card{flex:1;min-width:160px;padding:12px;border-radius:10px;background:var(--panel);border:1px solid rgba(255,255,255,0.02)}
+        .small{font-size:13px;color:var(--muted)}
+        table{width:100%;border-collapse:collapse;margin-top:12px}
+        th,td{padding:8px;border-bottom:1px solid rgba(255,255,255,0.03);text-align:left;font-size:14px;color:var(--accent)}
+        .correct{color:var(--accent);font-weight:600}
+        .wrong{color:var(--muted);font-weight:600}
+
+        /* responsive */
+        @media (max-width:700px){
+          body{padding:14px}
+          .question{font-size:16px}
+          .controls{flex-direction:column;align-items:stretch}
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="card" id="setupCard">
+        <div class="title">
+            <div>
+                <h1>Dynamic Quiz — Monochrome</h1>
+                <p>Select category & difficulty using the option buttons below. Quiz will always contain 10 questions.</p>
+            </div>
+        </div>
+
+        <div class="controls" style="margin-top:16px">
+            <div class="option-group" aria-label="Category choices">
+                <div class="group-label">Category</div>
+                <button class="option-btn" data-category="general">🌐 General</button>
+                <button class="option-btn" data-category="programming">💻 Programming</button>
+                <button class="option-btn" data-category="math">🧮 Math</button>
+            </div>
+
+            <div class="option-group" aria-label="Difficulty choices">
+                <div class="group-label">Difficulty</div>
+                <button class="option-btn" data-difficulty="easy">🟢 Easy</button>
+                <button class="option-btn selected" data-difficulty="medium">🟡 Medium</button>
+                <button class="option-btn" data-difficulty="hard">🔴 Hard</button>
+            </div>
+
+            <div>
+                <button id="startBtn" class="primary">Start Test (10 Qs)</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card quiz-area" id="quizCard" aria-live="polite">
+        <div class="topbar">
+            <div class="progress"><span id="progressText">Question 1 / 10</span></div>
+            <div class="timer" aria-hidden="false"><span id="timerLabel">00:20</span></div>
+        </div>
+
+        <div>
+            <div class="question" id="questionText">Question text</div>
+            <div class="choices" id="choices"></div>
+
+            <div class="nav">
+                <div style="display:flex;gap:8px">
+                    <button class="option-btn" id="prevBtn">◀ Previous</button>
+                    <button class="option-btn" id="nextBtn">Next ▶</button>
+                </div>
+
+                <div style="display:flex;align-items:center;gap:8px">
+                    <div class="small">Auto-submit when timer hits zero</div>
+                    <button class="option-btn" id="submitBtn">Submit Quiz</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card results" id="resultsCard">
+        <h2 style="color:var(--accent)">Results</h2>
+
+        <div class="stats" style="margin-top:10px">
+            <div class="stat-card">
+                <div class="small">Score</div>
+                <div style="font-size:20px;font-weight:700" id="scoreText">0 / 0</div>
+                <div class="small" id="percentText">0%</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="small">Correct</div>
+                <div style="font-size:20px;font-weight:700" id="correctCount">0</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="small">Incorrect</div>
+                <div style="font-size:20px;font-weight:700" id="wrongCount">0</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="small">Average time / Q</div>
+                <div style="font-size:20px;font-weight:700" id="avgTime">0s</div>
+            </div>
+        </div>
+
+        <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:18px">
+            <div style="flex:1;min-width:260px" class="card">
+                <canvas id="pieChart" height="200"></canvas>
+            </div>
+
+            <div style="flex:2;min-width:320px" class="card">
+                <canvas id="barChart" height="200"></canvas>
+            </div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+            <h3 style="color:var(--accent)">Question Breakdown</h3>
+            <table id="breakdownTable">
+                <thead><tr><th>#</th><th>Question</th><th>Your Answer</th><th>Correct Answer</th><th>Time (s)</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:8px">
+            <button id="restartBtn" class="option-btn">Take another quiz</button>
+            <button id="downloadBtn" class="option-btn">⬇️ Download JSON</button>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    /***********************
+     * New question set (changed as requested)
+     ***********************/
+  const QUESTION_POOL = [
+    // -------------------- GENERAL KNOWLEDGE (30 QUESTIONS) --------------------
+    // EASY (10)
+    {id:1, category:'general', difficulty:'easy', question:'Which planet is known as the Red Planet?', options:['Earth','Mars','Jupiter','Venus'], answer:1},
+    {id:2, category:'general', difficulty:'easy', question:'What is the capital city of Japan?', options:['Tokyo','Kyoto','Osaka','Hokkaido'], answer:0},
+    {id:3, category:'general', difficulty:'easy', question:'Which gas do humans need to breathe to survive?', options:['Oxygen','Nitrogen','Carbon Dioxide','Hydrogen'], answer:0},
+    {id:4, category:'general', difficulty:'easy', question:'Which animal is known as the King of the Jungle?', options:['Elephant','Lion','Tiger','Cheetah'], answer:1},
+    {id:5, category:'general', difficulty:'easy', question:'How many days are there in a week?', options:['5','6','7','8'], answer:2},
+    {id:6, category:'general', difficulty:'easy', question:'Which ocean is the largest?', options:['Indian','Pacific','Atlantic','Arctic'], answer:1},
+    {id:7, category:'general', difficulty:'easy', question:'What is the freezing point of water?', options:['0°C','50°C','100°C','-10°C'], answer:0},
+    {id:8, category:'general', difficulty:'easy', question:'Which fruit is known for keeping the doctor away?', options:['Banana','Apple','Mango','Grapes'], answer:1},
+    {id:9, category:'general', difficulty:'easy', question:'Who invented the telephone?', options:['Albert Einstein','Alexander Graham Bell','Newton','Galileo'], answer:1},
+    {id:10, category:'general', difficulty:'easy', question:'Which continent is the largest by area?', options:['Asia','Africa','North America','Europe'], answer:0},
+
+    // MEDIUM (10)
+    {id:11, category:'general', difficulty:'medium', question:'Who wrote the novel "1984"?', options:['George Orwell','Mark Twain','Leo Tolstoy','Ernest Hemingway'], answer:0},
+    {id:12, category:'general', difficulty:'medium', question:'Which chemical element has the symbol "Fe"?', options:['Zinc','Iron','Fluorine','Lead'], answer:1},
+    {id:13, category:'general', difficulty:'medium', question:'What is the largest desert in the world?', options:['Sahara','Gobi','Antarctic Desert','Arabian Desert'], answer:2},
+    {id:14, category:'general', difficulty:'medium', question:'Which scientist proposed the three laws of motion?', options:['Einstein','Galileo','Newton','Tesla'], answer:2},
+    {id:15, category:'general', difficulty:'medium', question:'Which country gifted the Statue of Liberty to the USA?', options:['France','Germany','Canada','UK'], answer:0},
+    {id:16, category:'general', difficulty:'medium', question:'What does DNA stand for?', options:['Deoxyribonucleic Acid','Dynamic Neuro Acid','Dense Nitrogen Acid','Double Helix Acid'], answer:0},
+    {id:17, category:'general', difficulty:'medium', question:'Which is the fastest land animal?', options:['Cheetah','Horse','Leopard','Lion'], answer:0},
+    {id:18, category:'general', difficulty:'medium', question:'Which instrument measures atmospheric pressure?', options:['Thermometer','Barometer','Hygrometer','Altimeter'], answer:1},
+    {id:19, category:'general', difficulty:'medium', question:'Which metal is liquid at room temperature?', options:['Sodium','Mercury','Aluminium','Lithium'], answer:1},
+    {id:20, category:'general', difficulty:'medium', question:'What is the capital of Australia?', options:['Sydney','Melbourne','Canberra','Brisbane'], answer:2},
+
+    // HARD (10)
+    {id:21, category:'general', difficulty:'hard', question:'Which physicist is known for the uncertainty principle?', options:['Heisenberg','Bohr','Feynman','Dirac'], answer:0},
+    {id:22, category:'general', difficulty:'hard', question:'What is the smallest prime number?', options:['0','1','2','3'], answer:2},
+    {id:23, category:'general', difficulty:'hard', question:'Which Greek philosopher taught Alexander the Great?', options:['Plato','Socrates','Aristotle','Pythagoras'], answer:2},
+    {id:24, category:'general', difficulty:'hard', question:'What is the hardest natural substance?', options:['Gold','Diamond','Quartz','Platinum'], answer:1},
+    {id:25, category:'general', difficulty:'hard', question:'What is the capital of Mongolia?', options:['Ulaanbaatar','Beijing','Astana','Baku'], answer:0},
+    {id:26, category:'general', difficulty:'hard', question:'Which gas forms about 78% of Earth’s atmosphere?', options:['Oxygen','Nitrogen','Carbon Dioxide','Hydrogen'], answer:1},
+    {id:27, category:'general', difficulty:'hard', question:'The term "Piano" means what in music?', options:['Loud','Soft','Fast','Slow'], answer:1},
+    {id:28, category:'general', difficulty:'hard', question:'Which country has the most volcanoes?', options:['Iceland','Japan','Indonesia','USA'], answer:2},
+    {id:29, category:'general', difficulty:'hard', question:'Which vitamin is also known as Retinol?', options:['Vitamin A','Vitamin B','Vitamin C','Vitamin D'], answer:0},
+    {id:30, category:'general', difficulty:'hard', question:'What is the currency of Switzerland?', options:['Euro','Swiss Franc','Dollar','Pound'], answer:1},
+
+    // -------------------- PROGRAMMING (30 QUESTIONS) --------------------
+    // EASY (10)
+    {id:31, category:'programming', difficulty:'easy', question:'Which language is used to style web pages?', options:['HTML','Python','CSS','Java'], answer:2},
+    {id:32, category:'programming', difficulty:'easy', question:'Which tag is used to display images in HTML?', options:['<image>','<img>','<pic>','<src>'], answer:1},
+    {id:33, category:'programming', difficulty:'easy', question:'What does CPU stand for?', options:['Central Process Unit','Central Processing Unit','Computer Processing Utility','Control Power Unit'], answer:1},
+    {id:34, category:'programming', difficulty:'easy', question:'In JavaScript, which symbol starts a single-line comment?', options:['//','#','<!--','/*'], answer:0},
+    {id:35, category:'programming', difficulty:'easy', question:'Which company developed JavaScript?', options:['Google','Mozilla','Netscape','Microsoft'], answer:2},
+    {id:36, category:'programming', difficulty:'easy', question:'Which HTML tag creates a hyperlink?', options:['<a>','<link>','<href>','<goto>'], answer:0},
+    {id:37, category:'programming', difficulty:'easy', question:'What does CSS stand for?', options:['Coded Style System','Cascading Style Sheets','Computer Styling Script','Creative Sheet Style'], answer:1},
+    {id:38, category:'programming', difficulty:'easy', question:'Which of these is a scripting language?', options:['C++','Java','Python','Assembly'], answer:2},
+    {id:39, category:'programming', difficulty:'easy', question:'Which data type stores true/false values?', options:['Integer','Boolean','String','Float'], answer:1},
+    {id:40, category:'programming', difficulty:'easy', question:'Which of these is not an operating system?', options:['Windows','Linux','Oracle','macOS'], answer:2},
+
+    // MEDIUM (10)
+    {id:41, category:'programming', difficulty:'medium', question:'Which JavaScript method parses a JSON string?', options:['JSON.parse()','JSON.convert()','JSON.toObj()','JSON.read()'], answer:0},
+    {id:42, category:'programming', difficulty:'medium', question:'Which of these is NOT a JavaScript framework?', options:['React','Vue','Angular','Laravel'], answer:3},
+    {id:43, category:'programming', difficulty:'medium', question:'Which protocol is used to transfer web pages?', options:['HTTP','FTP','SMTP','SSH'], answer:0},
+    {id:44, category:'programming', difficulty:'medium', question:'What does API stand for?', options:['Application Programming Interface','Applied Program Interaction','Advanced Protocol Interface','Automated Process Integration'], answer:0},
+    {id:45, category:'programming', difficulty:'medium', question:'Which database is NoSQL?', options:['MySQL','PostgreSQL','MongoDB','Oracle'], answer:2},
+    {id:46, category:'programming', difficulty:'medium', question:'Which sorting algorithm is best on average for large datasets?', options:['Bubble Sort','Merge Sort','Insertion Sort','Selection Sort'], answer:1},
+    {id:47, category:'programming', difficulty:'medium', question:'What is the output type of document.querySelector()?', options:['Array','Node','NodeList','Element'], answer:3},
+    {id:48, category:'programming', difficulty:'medium', question:'Which operator checks both value and type?', options:['==','!=','===','<>'], answer:2},
+    {id:49, category:'programming', difficulty:'medium', question:'Which HTTP method is idempotent?', options:['POST','PUT','PATCH','CONNECT'], answer:1},
+    {id:50, category:'programming', difficulty:'medium', question:'Which file format is used for package metadata in Node.js?', options:['node.json','package.txt','package.json','meta.json'], answer:2},
+
+    // HARD (10)
+    {id:51, category:'programming', difficulty:'hard', question:'Which algorithm is used for shortest-path in weighted graphs?', options:['DFS','Dijkstra','Kruskal','Floyd'], answer:1},
+    {id:52, category:'programming', difficulty:'hard', question:'What is Big-O time complexity of binary search?', options:['O(n)','O(log n)','O(n log n)','O(1)'], answer:1},
+    {id:53, category:'programming', difficulty:'hard', question:'Which data structure uses LIFO?', options:['Queue','Stack','Tree','Graph'], answer:1},
+    {id:54, category:'programming', difficulty:'hard', question:'Which OS concept prevents two processes from accessing memory simultaneously?', options:['Threading','Deadlock','Memory Protection','Paging'], answer:2},
+    {id:55, category:'programming', difficulty:'hard', question:'Which hashing algorithm is most secure?', options:['MD5','SHA-1','SHA-256','CRC32'], answer:2},
+    {id:56, category:'programming', difficulty:'hard', question:'Which of these ensures atomicity in databases?', options:['Index','Trigger','ACID','Join'], answer:2},
+    {id:57, category:'programming', difficulty:'hard', question:'What is a closure in JavaScript?', options:['A loop','A function with lexical scope','A class method','A global variable'], answer:1},
+    {id:58, category:'programming', difficulty:'hard', question:'Which compiler phase checks grammar rules?', options:['Lexical Analysis','Semantic Analysis','Syntax Analysis','Code Generation'], answer:2},
+    {id:59, category:'programming', difficulty:'hard', question:'What is a race condition?', options:['A bug in loops','Improper thread scheduling','Two threads modifying shared data','Bad memory allocation'], answer:2},
+    {id:60, category:'programming', difficulty:'hard', question:'Which protocol encrypts web traffic?', options:['HTTP','TLS','DNS','DHCP'], answer:1},
+
+    // -------------------- MATH (30 QUESTIONS) --------------------
+    // EASY (10)
+    {id:61, category:'math', difficulty:'easy', question:'What is 9 × 7?', options:['56','63','72','49'], answer:1},
+    {id:62, category:'math', difficulty:'easy', question:'Solve: 15 + 28 = ?', options:['43','42','41','40'], answer:0},
+    {id:63, category:'math', difficulty:'easy', question:'What is the square root of 81?', options:['8','9','7','6'], answer:1},
+    {id:64, category:'math', difficulty:'easy', question:'How many degrees are in a right angle?', options:['45°','90°','180°','360°'], answer:1},
+    {id:65, category:'math', difficulty:'easy', question:'What is 100 ÷ 4?', options:['20','25','40','50'], answer:1},
+    {id:66, category:'math', difficulty:'easy', question:'What is the next prime after 5?', options:['6','7','9','11'], answer:1},
+    {id:67, category:'math', difficulty:'easy', question:'How many sides does a hexagon have?', options:['5','6','7','8'], answer:1},
+    {id:68, category:'math', difficulty:'easy', question:'What is the value of π (approx)?', options:['2.14','3.14','4.14','5.14'], answer:1},
+    {id:69, category:'math', difficulty:'easy', question:'Convert 0.5 to a fraction.', options:['1/3','1/4','1/2','2/3'], answer:2},
+    {id:70, category:'math', difficulty:'easy', question:'What is 12 − 8?', options:['2','3','4','5'], answer:2},
+
+    // MEDIUM (10)
+    {id:71, category:'math', difficulty:'medium', question:'What is the derivative of x²?', options:['2x','x','x²','1'], answer:0},
+    {id:72, category:'math', difficulty:'medium', question:'Solve: 3x + 5 = 20', options:['x = 3','x = 5','x = 10','x = 15'], answer:0},
+    {id:73, category:'math', difficulty:'medium', question:'What is the integral of 1/x dx?', options:['1/x + C','x + C','ln|x| + C','eˣ + C'], answer:2},
+    {id:74, category:'math', difficulty:'medium', question:'What is the value of 7³?', options:['343','49','144','512'], answer:0},
+    {id:75, category:'math', difficulty:'medium', question:'Simplify: √50', options:['5√2','10','25','2√5'], answer:0},
+    {id:76, category:'math', difficulty:'medium', question:'What is sin(90°)?', options:['0','1','-1','Undefined'], answer:1},
+    {id:77, category:'math', difficulty:'medium', question:'Solve: (2/3) ÷ (4/9)', options:['3/2','9/8','3/4','3'], answer:3},
+    {id:78, category:'math', difficulty:'medium', question:'What is the median of 3,7,9,12,15?', options:['7','9','12','15'], answer:1},
+    {id:79, category:'math', difficulty:'medium', question:'What is the area of a circle with radius 4?', options:['8π','16π','4π','32π'], answer:1},
+    {id:80, category:'math', difficulty:'medium', question:'What is 6 factorial (6!)?', options:['720','120','36','640'], answer:0},
+
+    // HARD (10)
+    {id:81, category:'math', difficulty:'hard', question:'What is the derivative of ln(x)?', options:['1/x','x','ln(x)²','2x'], answer:0},
+    {id:82, category:'math', difficulty:'hard', question:'What is the limit of (1 + 1/n)ⁿ as n → ∞?', options:['1','0','e','∞'], answer:2},
+    {id:83, category:'math', difficulty:'hard', question:'Solve: ∫ x e^x dx', options:['x e^x - e^x + C','e^x + C','x e^x + C','x + e^x + C'], answer:0},
+    {id:84, category:'math', difficulty:'hard', question:'What is the determinant of [[1,2],[3,4]]?', options:['-2','-1','2','5'], answer:0},
+    {id:85, category:'math', difficulty:'hard', question:'Which series diverges?', options:['1/n²','1/n','1/2ⁿ','1/(n!)'], answer:1},
+    {id:86, category:'math', difficulty:'hard', question:'What is the eigenvalue of matrix [2]?', options:['0','1','2','Undefined'], answer:2},
+    {id:87, category:'math', difficulty:'hard', question:'What is the derivative of tan(x)?', options:['sec²(x)','cos(x)','sin(x)','-csc²(x)'], answer:0},
+    {id:88, category:'math', difficulty:'hard', question:'Solve: d/dx (x³ ln x)', options:['3x² ln x + x²','x³/x + ln x','3x ln x','x² ln x'], answer:0},
+    {id:89, category:'math', difficulty:'hard', question:'What is the inverse Laplace of 1/s²?', options:['1','t','t²','e^t'], answer:1},
+    {id:90, category:'math', difficulty:'hard', question:'Solve: limit (sin x)/x as x → 0', options:['1','0','∞','Undefined'], answer:0}
+  ];
+
+    // App state
+    let state = {
+      selectedQuestions: [],
+      currentIndex: 0,
+      perQuestionTimeLimit: 20,
+      timerId: null,
+      timeLeft: 0,
+      quizStarted: false,
+      startedAt: null,
+      finishedAt: null
+    };
+
+    // DOM nodes
+    const startBtn = document.getElementById('startBtn');
+    const setupCard = document.getElementById('setupCard');
+    const quizCard = document.getElementById('quizCard');
+    const resultsCard = document.getElementById('resultsCard');
+
+    const progressText = document.getElementById('progressText');
+    const timerLabel = document.getElementById('timerLabel');
+    const questionText = document.getElementById('questionText');
+    const choicesDiv = document.getElementById('choices');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const submitBtn = document.getElementById('submitBtn');
+
+    const scoreText = document.getElementById('scoreText');
+    const percentText = document.getElementById('percentText');
+    const correctCountEl = document.getElementById('correctCount');
+    const wrongCountEl = document.getElementById('wrongCount');
+    const avgTimeEl = document.getElementById('avgTime');
+    const breakdownTableBody = document.querySelector('#breakdownTable tbody');
+
+    const restartBtn = document.getElementById('restartBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+
+    // option buttons
+    const categoryButtons = Array.from(document.querySelectorAll('[data-category]'));
+    const difficultyButtons = Array.from(document.querySelectorAll('[data-difficulty]'));
+
+    // Charts
+    let pieChart = null;
+    let barChart = null;
+
+    // Utilities
+    function shuffle(arr){
+      for(let i=arr.length-1;i>0;i--){
+        const j = Math.floor(Math.random()*(i+1));
+        [arr[i],arr[j]]=[arr[j],arr[i]];
+      }
+      return arr;
+    }
+
+    function buildQuestionSet(category, difficulty, count){
+      let pool = QUESTION_POOL.filter(q => (q.category === category) && (q.difficulty === difficulty));
+      if(pool.length < count){
+        const fallback = QUESTION_POOL.filter(q => q.category === category && q.difficulty !== difficulty);
+        pool = pool.concat(fallback);
+      }
+      if(pool.length < count) pool = pool.concat(QUESTION_POOL);
+      pool = shuffle(pool.slice());
+      const chosen = pool.slice(0, Math.min(count, pool.length));
+      return chosen.map(q => ({ qobj: q, chosenIndex: null, timeSpent: 0 }));
+    }
+
+    function formatTime(sec){
+      const s = Math.floor(sec % 60).toString().padStart(2,'0');
+      const m = Math.floor(sec / 60).toString().padStart(2,'0');
+      return m+':'+s;
+    }
+
+    // option buttons behavior
+    function markSelected(buttons, attrName, value){
+      buttons.forEach(b => b.classList.toggle('selected', b.getAttribute(attrName) === value));
+    }
+
+    // initialize default selections
+    let selectedCategory = 'general';
+    let selectedDifficulty = 'medium';
+    markSelected(categoryButtons, 'data-category', selectedCategory);
+    markSelected(difficultyButtons, 'data-difficulty', selectedDifficulty);
+
+    categoryButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedCategory = btn.getAttribute('data-category');
+        markSelected(categoryButtons, 'data-category', selectedCategory);
+      });
+    });
+    difficultyButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedDifficulty = btn.getAttribute('data-difficulty');
+        markSelected(difficultyButtons, 'data-difficulty', selectedDifficulty);
+      });
+    });
+
+    // Start quiz (fixed 10 questions)
+    startBtn.addEventListener('click', () => {
+      const qcount = 10;
+      // time per difficulty
+      let seconds = 25;
+      if (selectedDifficulty === 'easy') seconds = 20;
+      if (selectedDifficulty === 'medium') seconds = 25;
+      if (selectedDifficulty === 'hard') seconds = 30;
+
+      state.selectedQuestions = buildQuestionSet(selectedCategory, selectedDifficulty, qcount);
+      state.currentIndex = 0;
+      state.perQuestionTimeLimit = seconds;
+      state.quizStarted = true;
+      state.startedAt = Date.now();
+
+      setupCard.style.display = 'none';
+      resultsCard.style.display = 'none';
+      quizCard.style.display = 'block';
+
+      renderCurrentQuestion();
+      startTimerForCurrent();
+    });
+
+    function renderCurrentQuestion(){
+      const idx = state.currentIndex;
+      const total = state.selectedQuestions.length;
+      progressText.textContent = `Question ${idx+1} / ${total}`;
+
+      const item = state.selectedQuestions[idx];
+      questionText.textContent = item.qobj.question;
+
+      choicesDiv.innerHTML = '';
+      item.qobj.options.forEach((opt, i) => {
+        const btn = document.createElement('div');
+        btn.className = 'choice';
+        btn.setAttribute('role','button');
+        btn.setAttribute('tabindex',0);
+        btn.dataset.index = i;
+        btn.innerHTML = `<div>${String.fromCharCode(65+i)}. ${opt}</div>`;
+        if(item.chosenIndex === i) btn.classList.add('selected');
+
+        btn.addEventListener('click', () => { onChooseOption(i); });
+        btn.addEventListener('keydown', (e) => { if(e.key === 'Enter' || e.key === ' ') onChooseOption(i); });
+
+        choicesDiv.appendChild(btn);
+      });
+
+      timerLabel.textContent = formatTime(state.timeLeft || state.perQuestionTimeLimit);
+    }
+
+    function onChooseOption(choiceIdx){
+      const idx = state.currentIndex;
+      const item = state.selectedQuestions[idx];
+      item.chosenIndex = choiceIdx;
+      Array.from(choicesDiv.children).forEach(child => {
+        child.classList.toggle('selected', parseInt(child.dataset.index) === choiceIdx);
+      });
+    }
+
+    function startTimerForCurrent(){
+      clearTimer();
+      state.timeLeft = state.perQuestionTimeLimit;
+      const startTime = Date.now();
+      timerLabel.textContent = formatTime(state.timeLeft);
+
+      state.timerId = setInterval(() => {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        const remaining = Math.max(0, state.perQuestionTimeLimit - elapsed);
+        state.timeLeft = remaining;
+        timerLabel.textContent = formatTime(remaining);
+
+        if(remaining <= 0){
+          recordTimeForCurrent(state.perQuestionTimeLimit);
+          advanceToNextOrFinish();
+        }
+      }, 250);
+    }
+
+    function recordTimeForCurrent(elapsedSec){
+      const idx = state.currentIndex;
+      if(state.selectedQuestions[idx]){
+        state.selectedQuestions[idx].timeSpent += elapsedSec;
+      }
+    }
+
+    function clearTimer(){ if(state.timerId){ clearInterval(state.timerId); state.timerId = null; } }
+
+    nextBtn.addEventListener('click', () => {
+      const used = state.perQuestionTimeLimit - state.timeLeft;
+      recordTimeForCurrent(Math.max(1, Math.round(used)));
+      goToIndex(state.currentIndex + 1);
+    });
+
+    prevBtn.addEventListener('click', () => {
+      const used = state.perQuestionTimeLimit - state.timeLeft;
+      recordTimeForCurrent(Math.max(1, Math.round(used)));
+      goToIndex(state.currentIndex - 1);
+    });
+
+    function goToIndex(newIdx){
+      clearTimer();
+      if(newIdx < 0) newIdx = 0;
+      if(newIdx >= state.selectedQuestions.length) newIdx = state.selectedQuestions.length - 1;
+      state.currentIndex = newIdx;
+      renderCurrentQuestion();
+      startTimerForCurrent();
+    }
+
+    function advanceToNextOrFinish(){
+      clearTimer();
+      const idx = state.currentIndex;
+      if(idx === state.selectedQuestions.length - 1){ finishQuiz(); }
+      else{ state.currentIndex += 1; renderCurrentQuestion(); startTimerForCurrent(); }
+    }
+
+    submitBtn.addEventListener('click', finishQuiz);
+
+    function finishQuiz(){
+      clearTimer();
+      state.finishedAt = Date.now();
+      const used = state.perQuestionTimeLimit - state.timeLeft;
+      if(used > 0) recordTimeForCurrent(Math.max(1, Math.round(used)));
+
+      state.quizStarted = false;
+      quizCard.style.display = 'none';
+      resultsCard.style.display = 'block';
+      renderResults();
+    }
+
+    function renderResults(){
+      const total = state.selectedQuestions.length;
+      let correct = 0;
+      let wrong = 0;
+      let totalTime = 0;
+      const labels = [];
+      const times = [];
+      const answers = [];
+
+      state.selectedQuestions.forEach((item, i) => {
+        const correctIndex = item.qobj.answer;
+        const chosen = item.chosenIndex;
+        const isCorrect = (chosen === correctIndex);
+        if(chosen === null || chosen === undefined) { wrong++; }
+        else if(isCorrect) correct++; else wrong++;
+
+        totalTime += item.timeSpent || 0;
+        labels.push(`Q ${i+1}`);
+        times.push(Math.round(item.timeSpent || 0));
+        answers.push({ question: item.qobj.question, chosen: chosen === null ? null : item.qobj.options[chosen], correct: item.qobj.options[correctIndex], time: Math.round(item.timeSpent || 0), isCorrect });
+      });
+
+      const percent = Math.round((correct / total) * 100);
+
+      scoreText.textContent = `${correct} / ${total}`;
+      percentText.textContent = `${percent}%`;
+      correctCountEl.textContent = correct;
+      wrongCountEl.textContent = wrong;
+      avgTimeEl.textContent = total > 0 ? Math.round(totalTime / total) + 's' : '0s';
+
+      breakdownTableBody.innerHTML = '';
+      answers.forEach((a, idx) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${idx+1}</td>
+          <td style="max-width:260px">${a.question}</td>
+          <td>${a.chosen === null ? '<em style="color:var(--muted)">Unanswered</em>' : a.chosen}</td>
+          <td>${a.correct}</td>
+          <td>${a.time}s</td>
+        `;
+        if(a.isCorrect) tr.querySelector('td:nth-child(3)').classList.add('correct');
+        else tr.querySelector('td:nth-child(3)').classList.add('wrong');
+        breakdownTableBody.appendChild(tr);
+      });
+
+      renderCharts(correct, wrong, labels, times);
+    }
+
+    function renderCharts(correct, wrong, labels, times){
+      if(pieChart){ pieChart.destroy(); pieChart = null; }
+      if(barChart){ barChart.destroy(); barChart = null; }
+
+      const pieCtx = document.getElementById('pieChart').getContext('2d');
+      pieChart = new Chart(pieCtx, {
+        type: 'pie',
+        data: {
+          labels: ['Correct','Wrong'],
+          datasets: [{ data: [correct, wrong], backgroundColor: ['#e5e7eb','#6b7280'] }]
+        },
+        options: { plugins: {legend: {position:'bottom', labels: {color: '#e5e7eb'}}} }
+      });
+
+      const barCtx = document.getElementById('barChart').getContext('2d');
+      barChart = new Chart(barCtx, {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [{ label: 'Time spent (s)', data: times }]
+        },
+        options: {
+          scales: { x: { ticks: { color: '#e5e7eb' } }, y: { title: {display:true, text:'Seconds', color: '#e5e7eb'}, ticks: {color: '#e5e7eb'} } },
+          plugins: { legend: {display:false} }
+        }
+      });
+    }
+
+    restartBtn.addEventListener('click', () => { resultsCard.style.display = 'none'; setupCard.style.display = 'block'; });
+
+    downloadBtn.addEventListener('click', () => {
+      const payload = {
+        generatedAt: new Date().toISOString(),
+        settings: { perQuestionTimeLimit: state.perQuestionTimeLimit, totalQuestions: state.selectedQuestions.length },
+        results: state.selectedQuestions.map((it, idx) => ({ index: idx+1, question: it.qobj.question, options: it.qobj.options, chosenIndex: it.chosenIndex, chosen: it.chosenIndex === null ? null : it.qobj.options[it.chosenIndex], correctIndex: it.qobj.answer, correct: it.qobj.options[it.qobj.answer], timeSpent: it.timeSpent }))
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'quiz-results.json'; a.click(); URL.revokeObjectURL(url);
+    });
+
+    window.addEventListener('beforeunload', () => { clearTimer(); });
+
+    document.addEventListener('keydown', (e) => {
+      if(!state.quizStarted) return;
+      if(e.key === 'ArrowRight') nextBtn.click();
+      if(e.key === 'ArrowLeft') prevBtn.click();
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+===== QUIZ AUTOMATION STARTED =====
+Loaded Quiz Page
+Page Title: Dynamic Quiz App — Black / Grey / White Theme
+Page URL: file:///D:/FrugalTesting/Furgal_Testing_QuizApp/quiz.html
+Quiz Started — Question 1 displayed
+Answering Question 1
+Answering Question 2
+Answering Question 3
+Answering Question 4
+Answering Question 5
+Answering Question 6
+Answering Question 7
+Answering Question 8
+Answering Question 9
+Answering Question 10
+Quiz Submitted. Results displayed.
+Score shown: 3 / 10
+Correct answers: 3
+Wrong answers: 7
+===== QUIZ AUTOMATION COMPLETED SUCCESSFULLY =====
